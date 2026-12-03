@@ -2,6 +2,41 @@ USE transactions;
 
 -- TAREA S2.01
 -- NIVEL 1
+
+-- Exercici 1
+
+-- Importació inicial de la base de dades:
+-- 1. Executem el fitxer estructura_dades.sql
+--    per crear la base de dades i les taules.
+-- 2. Executem el fitxer dades_introduir.sql
+--    per inserir les dades.
+
+USE transactions;
+
+-- Mostrem les taules de la base de dades
+SHOW TABLES;
+
+-- Comprovem l'estructura de les taules
+DESCRIBE company;
+DESCRIBE transaction;
+
+-- Comprovem el nombre d'empreses
+SELECT COUNT(*) AS total_empreses
+FROM company;
+
+-- Comprovem el nombre de transaccions
+SELECT COUNT(*) AS total_transaccions
+FROM transaction;
+
+-- Comprovem les relacions entre les taules
+SELECT TABLE_NAME,
+       COLUMN_NAME,
+       REFERENCED_TABLE_NAME,
+       REFERENCED_COLUMN_NAME
+FROM information_schema.KEY_COLUMN_USAGE
+WHERE TABLE_SCHEMA = 'transactions'
+AND REFERENCED_TABLE_NAME IS NOT NULL;
+
 -- Ejercicio 2: Utilizando JOIN realizarás las siguientes consultas:
 -- Listado de los países que están generando ventas.
 
@@ -532,7 +567,7 @@ GROUP BY c.id, c.company_name
 ORDER BY num_transaccions DESC;
 
 
--- Nivel 4 - elimina Elimina de la taula transaction el 
+-- 4 - elimina Elimina de la taula transaction el 
 -- registre amb ID 000447FE-B650-4DCF-85DE-C7ED0EE1CAAD de la base de dades.
 USE transactions;
 
@@ -549,5 +584,9 @@ WHERE id = '000447FE-B650-4DCF-85DE-C7ED0EE1CAAD';
 
 SELECT COUNT(*) AS total_transaccions FROM transaction;
 
+-- Comprovem que la transacció ja no existeix
+SELECT *
+FROM transaction
+WHERE id = '000447FE-B650-4DCF-85DE-C7ED0EE1CAAD';
 
 
