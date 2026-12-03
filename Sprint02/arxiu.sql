@@ -5,17 +5,21 @@ USE transactions;
 -- Ejercicio 2: Utilizando JOIN realizarás las siguientes consultas:
 -- Listado de los países que están generando ventas.
 
+USE transactions;
+
 SELECT DISTINCT c.country
 FROM transaction t
 INNER JOIN company c
-ON t.company_id = c.id;
+    ON t.company_id = c.id
+WHERE t.declined = 0;
 
 -- Desde cuántos países se generan las ventas.
 
-SELECT COUNT(DISTINCT country) AS num_paises
+SELECT COUNT(DISTINCT c.country) AS num_paises
 FROM transaction t
 INNER JOIN company c
-ON t.company_id = c.id;
+    ON t.company_id = c.id
+WHERE t.declined = 0;
 
 
 -- Identifica la companyia amb la mitjana més gran de vendes
@@ -26,6 +30,7 @@ SELECT c.id,
 FROM transaction t
 INNER JOIN company c
     ON t.company_id = c.id
+WHERE t.declined = 0
 GROUP BY c.id, c.company_name
 ORDER BY AVG(t.amount) DESC
 LIMIT 1;
@@ -35,10 +40,11 @@ LIMIT 1;
 
 SELECT t.*
 FROM transaction t
-WHERE t.company_id IN (
-    SELECT c.id
+WHERE EXISTS (
+    SELECT 1
     FROM company c
-    WHERE c.country = 'Germany'
+    WHERE c.id = t.company_id 
+		AND c.country = 'Germany'
 );
 
 
@@ -52,10 +58,11 @@ SELECT c.company_name,
        (SELECT ROUND(AVG(amount), 2)
         FROM transaction) AS global_avg
 FROM company c
-WHERE c.id IN (
-    SELECT t.company_id
+WHERE EXISTS (
+    SELECT 1
     FROM transaction t
-    WHERE t.amount > (
+    WHERE  t.company_id = c.id
+		AND t.amount > (
         SELECT AVG(amount)
         FROM transaction
     )
@@ -66,9 +73,10 @@ ORDER BY company_avg DESC;
 
 SELECT c.id, c.company_name
 FROM company c
-WHERE c.id NOT IN (
-    SELECT t.company_id
+WHERE NOT EXISTS (
+    SELECT 1
     FROM transaction t
+    WHERE t.company_id = c.id
 );
 
 
@@ -77,36 +85,56 @@ WHERE c.id NOT IN (
 -- que emmagatzemi detalls crucials sobre les targetes de crèdit. 
 -- La nova taula ha de ser capaç d'identificar de manera única cada targeta i 
 -- establir una relació adequada amb les altres dues taules ("transaction" i "company"). 
- 
-describe credit_card;
 
-SELECT COUNT(*) AS total_cards
-FROM credit_card;
+USE transactions;
 
--- Després de crear la taula serà necessari que ingressis la informació del document denominat 
--- "dades_introduir_credit". 
- SELECT DISTINCT t.credit_card_id
-FROM transaction t
-WHERE t.credit_card_id IS NOT NULL
-AND NOT EXISTS (
-    SELECT 1
-    FROM credit_card cc
-    WHERE cc.id = t.credit_card_id
+
+CREATE TABLE IF NOT EXISTS credit_card (
+    id VARCHAR(10) PRIMARY KEY NOT NULL,
+    iban VARCHAR(50),
+    pan VARCHAR(20),
+    pin VARCHAR(4),
+    cvv VARCHAR(10),
+    expiring_date VARCHAR(10)
 );
--- Recorda mostrar el diagrama i realitzar una breu descripció d'aquest.
 
-show create table transaction;
+-- 2. Inserim les dades executant l'script dades_introduir_credit.sql
+SELECT COUNT(*) AS total_cards FROM credit_card;
 
-SELECT COLUMN_NAME,
-       REFERENCED_TABLE_NAME,
-       REFERENCED_COLUMN_NAME
+
+-- 3. Convertim expiring_date de text a DATE
+SET SQL_SAFE_UPDATES = 0;
+
+UPDATE credit_card
+SET expiring_date = STR_TO_DATE(expiring_date, '%m/%d/%y');
+
+SET SQL_SAFE_UPDATES = 1;
+ALTER TABLE credit_card MODIFY expiring_date DATE;
+
+-- 4. Comprovem que totes les targetes de transaction existeixen a credit_card (0 files)
+SELECT DISTINCT t.credit_card_id
+FROM transaction t
+WHERE NOT EXISTS (SELECT 1 FROM credit_card cc WHERE cc.id = t.credit_card_id);
+
+-- 5. Creem la relació transaction → credit_card
+ALTER TABLE transaction
+ADD CONSTRAINT fk_transaction_credit_card
+FOREIGN KEY (credit_card_id) REFERENCES credit_card(id);
+
+
+SHOW CREATE TABLE transaction;
+
+SELECT TABLE_NAME, COLUMN_NAME, CONSTRAINT_NAME,
+       REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME
 FROM information_schema.KEY_COLUMN_USAGE
 WHERE TABLE_SCHEMA = 'transactions'
-    AND TABLE_NAME = 'transaction'
-    AND REFERENCED_TABLE_NAME IS NOT NULL;
+  AND REFERENCED_TABLE_NAME IS NOT NULL;
 
-SELECT COUNT(*) AS total_cards
-FROM credit_card;
+
+DESCRIBE credit_card;
+
+
+
 
 -- Exercici 5
 -- El departament de Recursos Humans ha identificat un error en el número de compte associat 
@@ -182,14 +210,16 @@ WHERE id = '108B1D1D-5B23-A76C-55EF-C568E49A99DD';
 -- Exercici 7
 -- Des de recursos humans et sol·liciten eliminar la columna "pan" de la taula credit_card. Recorda mostrar el canvi realitzat.
 
-describe credit_card
+describe credit_card;
 
 alter TABLE credit_card
 DROP column pan;
 
+describe credit_card;
 
 -- Exercici 8
 -- Creem una nova base de dades amb un esquema d'estrella
+
 
 CREATE DATABASE IF NOT EXISTS sprint2_star;
 
@@ -197,14 +227,30 @@ CREATE DATABASE IF NOT EXISTS sprint2_star;
 USE sprint2_star;
 
 SET GLOBAL local_infile = ON;
- 
- -- Importem els usuaris americans
-LOAD DATA LOCAL INFILE
-'/Users/admin/Downloads/Sprint2/N1-Ex.8__american_users.csv'
-INTO TABLE users
+
+-- Creem la taula d'usuaris
+CREATE TABLE IF NOT EXISTS sprint2_star.users (
+    id INT PRIMARY KEY,
+    name VARCHAR(100),
+    surname VARCHAR(100),
+    phone VARCHAR(30),
+    email VARCHAR(150),
+    birth_date DATE,
+    country VARCHAR(100),
+    city VARCHAR(100),
+    postal_code VARCHAR(20),
+    address VARCHAR(255),
+    signup_date DATE,
+    user_segment VARCHAR(50),
+    income_band VARCHAR(20)
+);
+
+
+-- Importem els usuaris americans
+LOAD DATA LOCAL INFILE '/Users/admin/Downloads/Sprint2/N1-Ex.8__american_users.csv'
+INTO TABLE sprint2_star.users
 CHARACTER SET utf8mb4
-FIELDS TERMINATED BY ','
-OPTIONALLY ENCLOSED BY '"'
+FIELDS TERMINATED BY ',' OPTIONALLY ENCLOSED BY '"'
 LINES TERMINATED BY '\n'
 IGNORE 1 LINES
 (
@@ -225,12 +271,10 @@ IGNORE 1 LINES
 SET birth_date = STR_TO_DATE(@birth_date, '%b %d, %Y');
 
 -- Importem els usuaris europeus
-LOAD DATA LOCAL INFILE
-'/Users/admin/Downloads/Sprint2/N1-Ex.8__european_users.csv'
+LOAD DATA LOCAL INFILE '/Users/admin/Downloads/Sprint2/N1-Ex.8__european_users.csv'
 INTO TABLE sprint2_star.users
 CHARACTER SET utf8mb4
-FIELDS TERMINATED BY ','
-OPTIONALLY ENCLOSED BY '"'
+FIELDS TERMINATED BY ',' OPTIONALLY ENCLOSED BY '"'
 LINES TERMINATED BY '\n'
 IGNORE 1 LINES
 (
@@ -250,17 +294,9 @@ IGNORE 1 LINES
 )
 SET birth_date = STR_TO_DATE(@birth_date, '%b %d, %Y');
 
-SELECT COUNT(*) AS total_usuaris
-FROM sprint2_star.users;
+SELECT COUNT(*) AS total_usuaris FROM sprint2_star.users;
 
--- Comprovem els usuaris per país
-SELECT country, COUNT(*) AS total_usuaris
-FROM sprint2_star.users
-GROUP BY country
-ORDER BY total_usuaris DESC;
-
-
--- Creem la taula de les empreses
+-- Creem la taula d'empreses
 CREATE TABLE IF NOT EXISTS sprint2_star.companies (
     company_id VARCHAR(15) PRIMARY KEY,
     company_name VARCHAR(255),
@@ -272,19 +308,16 @@ CREATE TABLE IF NOT EXISTS sprint2_star.companies (
     merchant_price_position VARCHAR(50)
 );
 
--- Importem les dades de les empreses
-LOAD DATA LOCAL INFILE
-'/Users/admin/Downloads/Sprint2/companies.csv'
+
+LOAD DATA LOCAL INFILE '/Users/admin/Downloads/Sprint2/companies.csv'
 INTO TABLE sprint2_star.companies
 CHARACTER SET utf8mb4
-FIELDS TERMINATED BY ','
-OPTIONALLY ENCLOSED BY '"'
+FIELDS TERMINATED BY ',' OPTIONALLY ENCLOSED BY '"'
 LINES TERMINATED BY '\n'
 IGNORE 1 LINES;
 
--- Comprovem el nombre total d'empreses
-SELECT COUNT(*) AS total_empreses
-FROM sprint2_star.companies;
+SELECT COUNT(*) AS total_empreses FROM sprint2_star.companies; 
+
 
 -- Creem la taula de targetes de crèdit
 CREATE TABLE IF NOT EXISTS sprint2_star.credit_cards (
@@ -296,43 +329,40 @@ CREATE TABLE IF NOT EXISTS sprint2_star.credit_cards (
     cvv CHAR(3),
     track1 VARCHAR(255),
     track2 VARCHAR(255),
-    expiring_date DATE,
+    expiring_date VARCHAR(10),
     card_type VARCHAR(30),
     card_renewal_flag TINYINT
 );
 
--- Importem les dades de les targetes de crèdit
-LOAD DATA LOCAL INFILE
-'/Users/admin/Downloads/Sprint2/N1-Ex.8__credit_cards.csv'
+LOAD DATA LOCAL INFILE '/Users/admin/Downloads/Sprint2/N1-Ex.8__credit_cards.csv'
 INTO TABLE sprint2_star.credit_cards
 CHARACTER SET utf8mb4
-FIELDS TERMINATED BY ','
-OPTIONALLY ENCLOSED BY '"'
+FIELDS TERMINATED BY ',' OPTIONALLY ENCLOSED BY '"'
 LINES TERMINATED BY '\n'
-IGNORE 1 LINES
-(
-    id,
-    user_id,
-    iban,
-    pan,
-    pin,
-    cvv,
-    track1,
-    track2,
-    @expiring_date,
-    card_type,
-    card_renewal_flag
-)
-SET expiring_date = STR_TO_DATE(@expiring_date, '%m/%d/%y');
+IGNORE 1 LINES;
+
+SELECT COUNT(*) AS total_targetes FROM sprint2_star.credit_cards;   
+
+-- Convertim expiring_date de text a DATE
+SET SQL_SAFE_UPDATES = 0;
+UPDATE sprint2_star.credit_cards
+SET expiring_date = STR_TO_DATE(expiring_date, '%m/%d/%y');
+SET SQL_SAFE_UPDATES = 1;
+
+ALTER TABLE sprint2_star.credit_cards MODIFY expiring_date DATE;
+
+
+-- Comprovem els usuaris per país
+SELECT country, COUNT(*) AS total_usuaris
+FROM sprint2_star.users
+GROUP BY country
+ORDER BY total_usuaris DESC;
+
+
 
 -- Comprovem el nombre total de targetes
 SELECT COUNT(*) AS total_targetes
 FROM sprint2_star.credit_cards;
-
--- Comprovem les dates de caducitat
-SELECT id, expiring_date, card_type
-FROM sprint2_star.credit_cards
-LIMIT 10;
 
 
 -- Creem la taula de transaccions
@@ -427,13 +457,15 @@ USE sprint2_star;
 -- mitjançant una subconsulta
 
 SELECT *
-FROM users
-WHERE id IN (
-    SELECT user_id
-    FROM transactions
-    GROUP BY user_id
+FROM users u
+WHERE EXISTS (
+    SELECT 1
+    FROM transactions t
+    WHERE t.user_id = u.id
+    GROUP BY t.user_id
     HAVING COUNT(*) > 80
 );
+
 
 
 USE sprint2_star;
@@ -449,25 +481,73 @@ JOIN credit_cards cc
 	ON t.card_id = cc.id
 JOIN companies c
 	ON t.business_id = c.company_id
-WHERE c.company_name = 'Donec Ltd'
+WHERE c.company_name = 'Donec Ltd' 
+	AND cc.card_type = 'credit'
 GROUP BY cc.iban
 ORDER BY mitj_amount DESC;
 
 
+USE transactions;
+
+-- Nivell 2 
+-- 1 Exercici  Els cinc dies amb més ingressos per vendes.
+-- Només comptem les transaccions acceptades (declined = 0),
+-- perquè una transacció rebutjada no genera ingressos.
+SELECT DATE(timestamp) AS data,
+       SUM(amount) AS total_vendes
+FROM transaction
+WHERE declined = 0
+GROUP BY DATE(timestamp)
+ORDER BY total_vendes DESC
+LIMIT 5;
 
 
 
+-- 2 Transactiones  comprès entre 350 i 400 euros
+SELECT c.company_name,
+       c.phone,
+       c.country,
+       DATE(t.timestamp) AS data,
+       t.amount
+FROM transaction t
+JOIN company c
+    ON t.company_id = c.id
+WHERE t.amount BETWEEN 350 AND 400
+  AND DATE(t.timestamp) IN ('2015-04-29', '2018-07-20', '2024-03-13')
+ORDER BY t.amount DESC;
 
-    
+-- 3 Selected Igual o més de 400 eu transactions
+ 
+SELECT c.id,
+       c.company_name,
+       COUNT(t.id) AS num_transaccions,
+       CASE
+           WHEN COUNT(t.id) >= 400 THEN 'Igual o més de 400'
+           ELSE 'Menys de 400'
+       END AS selected
+FROM company c
+LEFT JOIN transaction t
+    ON t.company_id = c.id
+GROUP BY c.id, c.company_name
+ORDER BY num_transaccions DESC;
 
-SELECT
-    cc.iban,
-    ROUND(AVG(t.amount), 2) AS mitjana_amount
-FROM transactions t
-JOIN credit_cards cc
-    ON t.card_id = cc.id
-JOIN companies c
-    ON t.business_id = c.company_id
-WHERE c.company_name = 'Donec Ltd'
-GROUP BY cc.iban
-ORDER BY mitjana_amount DESC;
+
+-- Nivel 4 - elimina Elimina de la taula transaction el 
+-- registre amb ID 000447FE-B650-4DCF-85DE-C7ED0EE1CAAD de la base de dades.
+USE transactions;
+
+SELECT *
+FROM transaction
+WHERE id = '000447FE-B650-4DCF-85DE-C7ED0EE1CAAD';
+
+SELECT COUNT(*) AS total_transaccions FROM transaction;
+
+-- Eliminem  
+DELETE FROM transaction
+WHERE id = '000447FE-B650-4DCF-85DE-C7ED0EE1CAAD';
+
+
+SELECT COUNT(*) AS total_transaccions FROM transaction;
+
+
+
