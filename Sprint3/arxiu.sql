@@ -19,31 +19,39 @@ field_delimiter = ';'
 );
 
 CREATE OR REPLACE EXTERNAL TABLE `sprint3-analytics-ekaterina-a.sprint3_bronze.companies_raw`
+(
+  company_id STRING,
+  company_name STRING,
+  phone STRING,
+  email STRING,
+  country STRING,
+  website STRING
+)
 OPTIONS (
-format = 'CSV',
-uris = ['gs://bootcamp-data-analytics-public/ERP/companies.csv'],
-field_delimiter = ';'
+  format = 'CSV',
+  uris = ['gs://bootcamp-data-analytics-public/ERP/companies.csv'],
+  skip_leading_rows = 1
 );
 
 CREATE OR REPLACE EXTERNAL TABLE `sprint3-analytics-ekaterina-a.sprint3_bronze.american_users_raw`
 OPTIONS (
 format = 'CSV',
 uris = ['gs://bootcamp-data-analytics-public/CRM/american_users.csv'],
-field_delimiter = ';'
+field_delimiter = ','
 );
 
 CREATE OR REPLACE EXTERNAL TABLE `sprint3-analytics-ekaterina-a.sprint3_bronze.european_users_raw`
 OPTIONS (
 format = 'CSV',
 uris = ['gs://bootcamp-data-analytics-public/CRM/european_users.csv'],
-field_delimiter = ';'
+field_delimiter = ','
 );
 
 CREATE OR REPLACE EXTERNAL TABLE `sprint3-analytics-ekaterina-a.sprint3_bronze.credit_cards_raw`
 OPTIONS (
 format = 'CSV',
 uris = ['gs://bootcamp-data-analytics-public/CRM/credit_cards.csv'],
-field_delimiter = ';'
+field_delimiter = ','
 );
 
 -- ex 3
@@ -61,6 +69,7 @@ SELECT
   END AS explicacion
 FROM `sprint3-analytics-ekaterina-a.sprint3_bronze.INFORMATION_SCHEMA.TABLES`
 ORDER BY table_type DESC;
+
 
 CREATE OR REPLACE EXTERNAL TABLE
 `sprint3-analytics-ekaterina-a.sprint3_bronze.companies_raw`
@@ -93,30 +102,16 @@ SELECT id FROM `sprint3-analytics-ekaterina-a.sprint3_bronze.transactions_raw_na
 
 -- ex 5
 SELECT 
-    DATE(timestamp) AS fecha, 
-    ROUND(SUM(amount), 2) AS ingresos_totales
+    DATE(CAST(timestamp AS TIMESTAMP)) AS date_op, 
+    ROUND(SUM(amount), 2) AS orders_all
 FROM `sprint3-analytics-ekaterina-a.sprint3_bronze.transactions_raw_native`
-WHERE EXTRACT(YEAR FROM timestamp) = 2021 AND declined = 0
-GROUP BY fecha
-ORDER BY ingresos_totales DESC
+WHERE EXTRACT(YEAR FROM CAST(timestamp AS TIMESTAMP)) = 2021 AND declined = 0
+GROUP BY date_op
+ORDER BY orders_all DESC
 LIMIT 5;
 
 -- ex6
 
-CREATE OR REPLACE EXTERNAL TABLE `sprint3-analytics-ekaterina-a.sprint3_bronze.companies_raw`
-(
-  company_id STRING,
-  company_name STRING,
-  phone STRING,
-  email STRING,
-  country STRING,
-  website STRING
-)
-OPTIONS (
-  format = 'CSV',
-  uris = ['gs://bootcamp-data-analytics-public/ERP/companies.csv'],
-  skip_leading_rows = 1
-);
 
 SELECT c.company_name, c.country, DATE(t.timestamp) AS transaction_date
 FROM `sprint3-analytics-ekaterina-a.sprint3_bronze.transactions_raw_native` AS t
